@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">🤖 Boss LLM</div>
+        <div class="nav-links">
+            <a href="/">Dashboard</a>
+            <a href="/chat" class="active">Chat</a>
+            <a href="/memory">Memory</a>
+            <a href="/graph">Graph</a>
+            <a href="/upgrades">Upgrades</a>
+            <a href="/settings">Settings</a>
+        </div>
+    </nav>
+
+    <main class="chat-container">
+        <div class="chat-sidebar">
+            <h3>Conversations</h3>
+            <div class="conversation-list" id="conversation-list">
+                <div class="conversation-item active">
+                    <span class="conv-icon">💬</span>
+                    <span class="conv-title">New Chat</span>
+                </div>
+            </div>
+            <button class="btn btn-secondary" onclick="newConversation()">+ New Chat</button>
+        </div>
+
+        <div class="chat-main">
+            <div class="chat-messages" id="chat-messages">
+                <div class="message system">
+                    <div class="message-content">
+                        <p>Welcome to Boss LLM! I'm your autonomous AI assistant. How can I help you today?</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chat-input-container">
+                <form id="chat-form" onsubmit="sendMessage(event)">
+                    <textarea 
+                        id="message-input" 
+                        placeholder="Type your message..." 
+                        rows="1"
+                        autofocus
+                    ></textarea>
+                    <button type="submit" class="btn btn-primary">Send</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="chat-info">
+            <h3>Current Task</h3>
+            <div class="info-section">
+                <p><strong>Intent:</strong> <span id="current-intent">-</span></p>
+                <p><strong>Model:</strong> <span id="current-model">-</span></p>
+                <p><strong>Processing:</strong> <span id="processing-time">-</span></p>
+            </div>
+            
+            <h3>Context</h3>
+            <div class="context-section" id="context-section">
+                <p class="no-context">No active context</p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let conversationId = 'new';
+        let messages = [];
+
+        async function sendMessage(event) {
+            event.preventDefault();
+            
+            const input = document.getElementById('message-input');
+            const message = input.value.trim();
+            
+            if (!message) return;
+            
+            // Add user message to UI
+            addMessage('user', message);
+            input.value = '';
+            
+            // Show typing indicator
+            showTyping();
+            
+            try {
+                const response = await fetch('/v1/chat', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        message: message,
+                        conversation_id: conversationId
+                    })
+                });
+                
+                const data = await response.json();
+                
+                // Remove typing indicator
+                hideTyping();
+                
+                // Add assistant message
+                addMessage('assistant', data.response);
+                
+                // Update info
+                document.getElementById('current-intent').textContent = data.intent;
+                document.getElementById('current-model').textContent = data.model_used;
+                document.getElementById('processing-time').textContent = 
+                    data.processing_time_ms.toFixed(0) + 'ms';
+                
+                // Update conversation ID
+                if (conversationId === 'new') {
+                    conversationId = data.conversation_id;
+                }
+                
+                // Update context if available
+                if (data.memory_context) {
+                    updateContext(data.memory_context);
+                }
+                
+            } catch (error) {
+                hideTyping();
+                addMessage('error', 'Error: ' + error.message);
+            }
+        }
+
+        function addMessage(role, content) {
+            const messagesDiv = document.getElementById('chat-messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${role}`;
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            contentDiv.innerHTML = `<p>${escapeHtml(content)}</p>`;
+            
+            messageDiv.appendChild(contentDiv);
+            messagesDiv.appendChild(messageDiv);
+            
+            // Scroll to bottom
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function showTyping() {
+            const messagesDiv = document.getElementById('chat-messages');
+            const typingDiv = document.createElement('div');
+            typingDiv.id = 'typing-indicator';
+            typingDiv.className = 'message assistant typing';
+            typingDiv.innerHTML = '<div class="message-content"><p>...</p></div>';
+            messagesDiv.appendChild(typingDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function hideTyping() {
+            const typingDiv = document.getElementById('typing-indicator');
+            if (typingDiv) typingDiv.remove();
+        }
+
+        function updateContext(context) {
+            const contextSection = document.getElementById('context-section');
+            let html = '';
+            
+            if (context.structural) {
+                html += '<p class="context-item">📚 Graph context loaded</p>';
+            }
+            if (context.temporal) {
+                html += '<p class="context-item">🧠 Memory context loaded</p>';
+            }
+            
+            contextSection.innerHTML = html || '<p class="no-context">No active context</p>';
+        }
+
+        function newConversation() {
+            conversationId = 'new';
+            document.getElementById('chat-messages').innerHTML = `
+                <div class="message system">
+                    <div class="message-content">
+                        <p>Welcome to Boss LLM! I'm your autonomous AI assistant. How can I help you today?</p>
+                    </div>
+                </div>
+            `;
+            document.getElementById('current-intent').textContent = '-';
+            document.getElementById('current-model').textContent = '-';
+            document.getElementById('processing-time').textContent = '-';
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Auto-resize textarea
+        document.getElementById('message-input').addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = Math.min(this.scrollHeight, 200) + 'px';
+        });
+
+        // Enter to send (Shift+Enter for new line)
+        document.getElementById('message-input').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                document.getElementById('chat-form').dispatchEvent(new Event('submit'));
+            }
+        });
+    </script>
+</body>
+</html>

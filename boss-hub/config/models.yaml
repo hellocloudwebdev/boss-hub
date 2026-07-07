@@ -1,0 +1,16 @@
+# Boss Hub Model Configuration
+# Override defaults or add custom models here
+
+active_model: kimi-k2.6
+
+# Example: Add a custom model
+# models:
+#   my-custom-model:
+#     id: custom-model-v1
+#     provider: openai
+#     tier: deep
+#     max_tokens: 8192
+#     supports_vision: false
+#     supports_tools: true
+#     cost_per_1k_input: 0.001
+#     cost_per_1k_output: 0.002

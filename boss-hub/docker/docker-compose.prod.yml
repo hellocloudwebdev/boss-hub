@@ -1,0 +1,53 @@
+version: "3.8"
+
+services:
+  boss-hub:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.prod
+    container_name: boss-hub
+    ports:
+      - "8000:8000"
+    environment:
+      - BOSS_API_KEY=${BOSS_API_KEY:-change_me_in_production}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - WHATSAPP_TOKEN=${WHATSAPP_TOKEN:-}
+      - TELEGRAM_TOKEN=${TELEGRAM_TOKEN:-}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:8000}
+      - CODES_PATH=/app/codes
+    volumes:
+      - boss-hub-logs:/app/logs
+      - boss-hub-data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock  # For sandbox container spawning
+    networks:
+      - boss-hub-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Optional: Redis for distributed job queue
+  redis:
+    image: redis:7-alpine
+    container_name: boss-hub-redis
+    volumes:
+      - redis-data:/data
+    networks:
+      - boss-hub-network
+    restart: unless-stopped
+    profiles:
+      - redis
+
+volumes:
+  boss-hub-logs:
+  boss-hub-data:
+  redis-data:
+
+networks:
+  boss-hub-network:
+    driver: bridge

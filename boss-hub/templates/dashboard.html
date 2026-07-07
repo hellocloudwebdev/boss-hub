@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">🤖 Boss LLM</div>
+        <div class="nav-links">
+            <a href="/">Dashboard</a>
+            <a href="/chat">Chat</a>
+            <a href="/memory">Memory</a>
+            <a href="/graph">Graph</a>
+            <a href="/upgrades">Upgrades</a>
+            <a href="/settings">Settings</a>
+        </div>
+        <div class="nav-status" hx-get="/api/dashboard-data" hx-trigger="every 5s" hx-swap="innerHTML">
+            Loading...
+        </div>
+    </nav>
+
+    <main class="container">
+        <section class="hero">
+            <h1>Boss LLM Autonomous System</h1>
+            <p class="subtitle">Self-improving AI orchestration platform</p>
+        </section>
+
+        <section class="grid">
+            <div class="card status-card" hx-get="/api/dashboard-data" hx-trigger="every 5s">
+                <h2>System Status</h2>
+                <div class="status-indicator" id="state-indicator">
+                    <span class="status-dot"></span>
+                    <span id="state-value">Loading...</span>
+                </div>
+                <div class="status-details">
+                    <div class="detail-row">
+                        <span>Active Model:</span>
+                        <span id="model-value">-</span>
+                    </div>
+                    <div class="detail-row">
+                        <span>Tier:</span>
+                        <span id="tier-value">-</span>
+                    </div>
+                    <div class="detail-row">
+                        <span>Invariants:</span>
+                        <span id="invariants-value">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Quick Actions</h2>
+                <div class="actions">
+                    <button class="btn btn-primary" onclick="openChat()">💬 New Chat</button>
+                    <button class="btn btn-warning" onclick="triggerPanic()">🚨 Panic</button>
+                    <button class="btn btn-secondary" onclick="refreshStatus()">🔄 Refresh</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Memory</h2>
+                <div class="memory-stats">
+                    <div class="stat">
+                        <span class="stat-label">Temporal</span>
+                        <span class="stat-value" id="temporal-status">-</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-label">Structural</span>
+                        <span class="stat-value" id="structural-status">-</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-label">Declarative</span>
+                        <span class="stat-value" id="declarative-status">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Sandbox</h2>
+                <div id="sandbox-status">
+                    <p>Active sandboxes: <span id="sandbox-count">0</span></p>
+                    <p>Total created: <span id="sandbox-total">0</span></p>
+                </div>
+            </div>
+        </section>
+
+        <section class="event-log-section">
+            <h2>Live Events</h2>
+            <div class="event-log" id="event-log">
+                <div class="event-entry empty">Waiting for events...</div>
+            </div>
+        </section>
+
+        <section class="recent-activity">
+            <h2>Recent Activity</h2>
+            <div class="activity-log" id="activity-log">
+                <p class="loading">Loading activity...</p>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>Boss LLM Autonomous System v0.1.0 | <a href="/docs">API Docs</a></p>
+    </footer>
+
+    <script>
+        function updateDashboard(data) {
+            document.getElementById('state-value').textContent = data.state;
+            document.getElementById('model-value').textContent = data.active_model;
+            document.getElementById('tier-value').textContent = data.model_tier;
+            document.getElementById('invariants-value').textContent = data.invariants;
+            document.getElementById('sandbox-count').textContent = data.sandbox?.active_sandboxes || 0;
+            document.getElementById('sandbox-total').textContent = data.sandbox?.total_created || 0;
+            
+            // Update status indicator color
+            const indicator = document.querySelector('.status-dot');
+            indicator.className = 'status-dot ' + data.state;
+            
+            // Memory status
+            document.getElementById('temporal-status').textContent = 
+                data.memory?.temporal?.status || 'unknown';
+            document.getElementById('structural-status').textContent = 
+                data.memory?.structural_loaded ? 'loaded' : 'not loaded';
+            document.getElementById('declarative-status').textContent = 
+                data.memory?.declarative_loaded ? 'loaded' : 'not loaded';
+        }
+
+        function openChat() {
+            window.location.href = '/chat';
+        }
+
+        async function triggerPanic() {
+            if (confirm('Are you sure you want to trigger safe mode?')) {
+                const response = await fetch('/admin/panic', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({reason: 'Triggered from dashboard', notify_channels: true})
+                });
+                if (response.ok) {
+                    alert('Safe mode activated');
+                    refreshStatus();
+                }
+            }
+        }
+
+        async function refreshStatus() {
+            const response = await fetch('/api/dashboard-data');
+            const data = await response.json();
+            updateDashboard(data);
+        }
+
+        // WebSocket connection for real-time updates
+        let ws = null;
+        let reconnectAttempts = 0;
+        const maxReconnectAttempts = 5;
+
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+            ws.onopen = () => {
+                console.log('WebSocket connected');
+                reconnectAttempts = 0;
+                addEventLog('System', 'Connected to real-time updates');
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                handleWebSocketEvent(data);
+            };
+
+            ws.onclose = () => {
+                if (reconnectAttempts < maxReconnectAttempts) {
+                    reconnectAttempts++;
+                    setTimeout(connectWebSocket, 3000 * reconnectAttempts);
+                }
+            };
+
+            ws.onerror = (err) => {
+                console.error('WebSocket error:', err);
+            };
+        }
+
+        function handleWebSocketEvent(data) {
+            const event = data.event;
+            const payload = data.payload;
+
+            if (event === 'chat_message') {
+                addEventLog('Chat', `Intent: ${payload.intent} (${payload.processing_time_ms.toFixed(0)}ms)`);
+            }
+            else if (event === 'task_update') {
+                addEventLog('Task', `Task ${payload.task_id.slice(0, 8)}: ${payload.status}`);
+                if (payload.status === 'completed' || payload.status === 'failed') {
+                    refreshStatus();
+                }
+            }
+            else if (event === 'upgrade_update') {
+                addEventLog('Upgrade', `Upgrade ${payload.upgrade_id.slice(0, 8)}: ${payload.status}`);
+            }
+            else if (event === 'system_status') {
+                updateDashboard(payload);
+            }
+        }
+
+        function addEventLog(category, message) {
+            const log = document.getElementById('event-log');
+            const entry = document.createElement('div');
+            entry.className = 'event-entry';
+            entry.innerHTML = `<span class="event-time">${new Date().toLocaleTimeString()}</span> <span class="event-category">${category}</span> ${message}`;
+            log.insertBefore(entry, log.firstChild);
+
+            // Keep only last 50 entries
+            while (log.children.length > 50) {
+                log.removeChild(log.lastChild);
+            }
+        }
+
+        // Initialize
+        connectWebSocket();
+
+        // Auto-refresh every 5 seconds as fallback
+        setInterval(refreshStatus, 5000);
+        refreshStatus();
+    </script>
+</body>
+</html>
