@@ -323,3 +323,11 @@ await scheduler.start()
 ## License
 
 MIT
+
+---
+
+## Support
+
+If you find this project helpful, consider supporting my work:
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-neerajdeve-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/neerajdeve)
